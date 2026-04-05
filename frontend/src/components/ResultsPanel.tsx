@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { NoteEvent, TranscribeResponse } from "../api";
+import type { TranscribeResponse } from "../api";
 import { getDownloadUrl } from "../api";
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
