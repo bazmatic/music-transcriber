@@ -8,7 +8,13 @@ from basic_pitch.inference import predict
 
 def transcribe_audio(audio_path: str, output_dir: str) -> dict[str, Any]:
     """Run basic-pitch on an audio file and return note events + output file paths."""
-    model_output, midi_data, note_events = predict(audio_path)
+    model_output, midi_data, note_events = predict(
+        audio_path,
+        onset_threshold=0.5,
+        frame_threshold=0.3,
+        minimum_note_length=58,
+        melodia_trick=True,
+    )
 
     # Save MIDI
     midi_path = os.path.join(output_dir, "transcription.mid")

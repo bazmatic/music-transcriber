@@ -4,6 +4,40 @@ function midiToFrequency(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+/**
+ * Merge adjacent notes on the same pitch where the gap between them
+ * is smaller than `maxGap` seconds. This fixes the stuttering caused
+ * by basic-pitch splitting sustained notes into short segments.
+ */
+function mergeAdjacentNotes(events: NoteEvent[], maxGap = 0.05): NoteEvent[] {
+  if (events.length === 0) return [];
+
+  const sorted = [...events].sort(
+    (a, b) => a.pitch_midi - b.pitch_midi || a.start_time - b.start_time,
+  );
+
+  const merged: NoteEvent[] = [];
+  let current = { ...sorted[0] };
+
+  for (let i = 1; i < sorted.length; i++) {
+    const next = sorted[i];
+    if (
+      next.pitch_midi === current.pitch_midi &&
+      next.start_time - current.end_time <= maxGap
+    ) {
+      // Extend current note to cover the next one
+      current.end_time = Math.max(current.end_time, next.end_time);
+      current.velocity = Math.max(current.velocity, next.velocity);
+    } else {
+      merged.push(current);
+      current = { ...next };
+    }
+  }
+  merged.push(current);
+
+  return merged;
+}
+
 export class NotePlayer {
   private ctx: AudioContext | null = null;
   private scheduledNodes: OscillatorNode[] = [];
@@ -32,6 +66,9 @@ export class NotePlayer {
       ? Math.max(...events.map((e) => e.end_time))
       : 0;
 
+    // Merge fragmented notes on the same pitch before scheduling
+    const merged = mergeAdjacentNotes(events);
+
     // Master volume
     const master = ctx.createGain();
     master.gain.value = 0.5;
@@ -43,7 +80,7 @@ export class NotePlayer {
 
     this.startTime = ctx.currentTime + 0.1;
 
-    for (const event of events) {
+    for (const event of merged) {
       const freq = midiToFrequency(event.pitch_midi);
       const velocity = event.velocity / 127;
       const noteStart = this.startTime + event.start_time;
