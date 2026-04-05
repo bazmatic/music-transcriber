@@ -1,0 +1,91 @@
+import { useState, useRef, useCallback, useEffect } from "react";
+import type { NoteEvent } from "../api";
+import { NotePlayer } from "../synth";
+
+interface PlaybackControlsProps {
+  noteEvents: NoteEvent[];
+  duration: number;
+}
+
+export function PlaybackControls({ noteEvents, duration }: PlaybackControlsProps) {
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const playerRef = useRef<NotePlayer | null>(null);
+
+  useEffect(() => {
+    return () => {
+      playerRef.current?.stop();
+    };
+  }, []);
+
+  const handlePlay = useCallback(() => {
+    if (playing) {
+      playerRef.current?.stop();
+      setPlaying(false);
+      setCurrentTime(0);
+      return;
+    }
+
+    if (noteEvents.length === 0) return;
+
+    const player = new NotePlayer();
+    playerRef.current = player;
+    setPlaying(true);
+
+    player.play(
+      noteEvents,
+      (time) => setCurrentTime(time),
+      () => {
+        setPlaying(false);
+        setCurrentTime(0);
+      },
+    );
+  }, [playing, noteEvents]);
+
+  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+
+  return (
+    <div style={{ margin: "1rem 0", display: "flex", alignItems: "center", gap: "0.75rem" }}>
+      <button
+        onClick={handlePlay}
+        disabled={noteEvents.length === 0}
+        style={{
+          padding: "0.5rem 1rem",
+          background: playing ? "#d9534f" : "#5cb85c",
+          color: "white",
+          border: "none",
+          borderRadius: "4px",
+          cursor: noteEvents.length === 0 ? "not-allowed" : "pointer",
+          fontSize: "14px",
+          minWidth: "80px",
+        }}
+      >
+        {playing ? "Stop" : "Play"}
+      </button>
+
+      <div
+        style={{
+          flex: 1,
+          height: "8px",
+          background: "#e0e0e0",
+          borderRadius: "4px",
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            width: `${progress}%`,
+            height: "100%",
+            background: "#5cb85c",
+            borderRadius: "4px",
+            transition: "width 0.1s linear",
+          }}
+        />
+      </div>
+
+      <span style={{ fontSize: "13px", color: "#666", minWidth: "90px", textAlign: "right" }}>
+        {currentTime.toFixed(1)}s / {duration.toFixed(1)}s
+      </span>
+    </div>
+  );
+}

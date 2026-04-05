@@ -3,6 +3,7 @@ import { transcribe, type TranscribeResponse } from "./api";
 import { UploadForm } from "./components/UploadForm";
 import { ProgressBar } from "./components/ProgressBar";
 import { PianoRoll } from "./components/PianoRoll";
+import { PlaybackControls } from "./components/PlaybackControls";
 import { ResultsPanel } from "./components/ResultsPanel";
 
 function App() {
@@ -41,6 +42,7 @@ function App() {
       {result && (
         <>
           <PianoRoll noteEvents={result.note_events} duration={result.duration} />
+          <PlaybackControls noteEvents={result.note_events} duration={result.duration} />
           <ResultsPanel result={result} />
         </>
       )}
