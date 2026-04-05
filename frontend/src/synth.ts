@@ -6,16 +6,12 @@ function midiToFrequency(midi: number): number {
 
 export class NotePlayer {
   private ctx: AudioContext | null = null;
-  private scheduledNodes: { osc: OscillatorNode; gain: GainNode }[] = [];
+  private scheduledNodes: OscillatorNode[] = [];
   private startTime = 0;
   private _duration = 0;
   private animationFrame = 0;
   private onProgress: ((time: number) => void) | null = null;
   private onEnd: (() => void) | null = null;
-
-  get playing(): boolean {
-    return this.ctx !== null && this.ctx.state === "running" && this.scheduledNodes.length > 0;
-  }
 
   play(
     events: NoteEvent[],
@@ -31,9 +27,14 @@ export class NotePlayer {
       ? Math.max(...events.map((e) => e.end_time))
       : 0;
 
+    // Master volume
     const master = this.ctx.createGain();
-    master.gain.value = 0.3;
+    master.gain.value = 0.5;
     master.connect(this.ctx.destination);
+
+    // Compressor to prevent clipping when many notes play at once
+    const compressor = this.ctx.createDynamicsCompressor();
+    compressor.connect(master);
 
     this.startTime = this.ctx.currentTime + 0.05;
 
@@ -43,27 +44,42 @@ export class NotePlayer {
       const noteStart = this.startTime + event.start_time;
       const noteDuration = event.end_time - event.start_time;
 
+      if (noteDuration <= 0) continue;
+
+      // Use two oscillators for a richer sound
       const osc = this.ctx.createOscillator();
       osc.type = "triangle";
       osc.frequency.value = freq;
 
-      const gain = this.ctx.createGain();
-      // ADSR-like envelope
-      const attack = Math.min(0.02, noteDuration * 0.1);
-      const release = Math.min(0.1, noteDuration * 0.3);
+      const osc2 = this.ctx.createOscillator();
+      osc2.type = "sine";
+      osc2.frequency.value = freq;
 
-      gain.gain.setValueAtTime(0, noteStart);
-      gain.gain.linearRampToValueAtTime(velocity * 0.5, noteStart + attack);
-      gain.gain.setValueAtTime(velocity * 0.5, noteStart + noteDuration - release);
-      gain.gain.linearRampToValueAtTime(0, noteStart + noteDuration);
+      const gain = this.ctx.createGain();
+      const noteGain = velocity * 0.4;
+
+      // Simple envelope: attack -> sustain -> release
+      // Use cancelAndHoldAtTime-safe approach
+      const attackEnd = noteStart + Math.min(0.03, noteDuration * 0.1);
+      const releaseStart = noteStart + noteDuration - Math.min(0.15, noteDuration * 0.3);
+
+      gain.gain.setValueAtTime(0.001, noteStart);
+      gain.gain.exponentialRampToValueAtTime(noteGain, attackEnd);
+      if (releaseStart > attackEnd) {
+        gain.gain.setValueAtTime(noteGain, releaseStart);
+      }
+      gain.gain.exponentialRampToValueAtTime(0.001, noteStart + noteDuration);
 
       osc.connect(gain);
-      gain.connect(master);
+      osc2.connect(gain);
+      gain.connect(compressor);
 
       osc.start(noteStart);
-      osc.stop(noteStart + noteDuration + 0.01);
+      osc.stop(noteStart + noteDuration + 0.02);
+      osc2.start(noteStart);
+      osc2.stop(noteStart + noteDuration + 0.02);
 
-      this.scheduledNodes.push({ osc, gain });
+      this.scheduledNodes.push(osc, osc2);
     }
 
     // Progress tracking
@@ -87,11 +103,10 @@ export class NotePlayer {
       cancelAnimationFrame(this.animationFrame);
       this.animationFrame = 0;
     }
-    for (const { osc, gain } of this.scheduledNodes) {
+    for (const osc of this.scheduledNodes) {
       try {
         osc.stop();
         osc.disconnect();
-        gain.disconnect();
       } catch {
         // already stopped
       }
