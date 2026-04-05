@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { transcribe, type TranscribeResponse } from "./api";
+import { KEY_SIGNATURES } from "./notation";
 import { UploadForm } from "./components/UploadForm";
 import { ProgressBar } from "./components/ProgressBar";
 import { PianoRoll } from "./components/PianoRoll";
 import { PlaybackControls } from "./components/PlaybackControls";
+import { SheetMusic } from "./components/SheetMusic";
 import { ResultsPanel } from "./components/ResultsPanel";
 
 function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TranscribeResponse | null>(null);
+  const [keySignature, setKeySignature] = useState("C");
 
   async function handleSubmit(file: File) {
     setLoading(true);
@@ -43,6 +46,36 @@ function App() {
         <>
           <PianoRoll noteEvents={result.note_events} duration={result.duration} />
           <PlaybackControls noteEvents={result.note_events} duration={result.duration} />
+
+          <div style={{ margin: "1rem 0", display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <label htmlFor="key-select" style={{ fontSize: "14px", fontWeight: 500 }}>
+              Key:
+            </label>
+            <select
+              id="key-select"
+              value={keySignature}
+              onChange={(e) => setKeySignature(e.target.value)}
+              style={{
+                padding: "0.4rem 0.6rem",
+                borderRadius: "4px",
+                border: "1px solid #ccc",
+                fontSize: "14px",
+              }}
+            >
+              {KEY_SIGNATURES.map((k) => (
+                <option key={k.value} value={k.value}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <SheetMusic
+            noteEvents={result.note_events}
+            duration={result.duration}
+            keySignature={keySignature}
+          />
+
           <ResultsPanel result={result} />
         </>
       )}
