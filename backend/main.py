@@ -75,3 +75,8 @@ async def download(job_id: str, format: str):
         return FileResponse(file_path, media_type="text/csv", filename="note_events.csv")
     else:
         raise HTTPException(status_code=400, detail=f"Unsupported format: {format}")
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("backend.main:app", host="0.0.0.0", port=8000, reload=True)
