@@ -7,6 +7,7 @@ import {
   Formatter,
   Accidental,
   Beam,
+  Barline,
 } from "vexflow";
 import type { NoteEvent } from "../api";
 import { eventsToMeasures } from "../notation";
@@ -63,14 +64,16 @@ export function SheetMusic({ noteEvents, duration, keySignature }: SheetMusicPro
 
       const stave = new Stave(x, y, staveWidth);
 
+      // Remove barlines — continuous notation without bar divisions
+      stave.setBegBarType(Barline.type.NONE);
+      stave.setEndBarType(Barline.type.NONE);
+
       if (i === 0) {
         stave.addClef("treble");
         if (vexKeySig !== "C") {
           stave.addKeySignature(vexKeySig);
         }
-        stave.addTimeSignature("4/4");
       } else if (col === 0) {
-        // First stave on a new line gets a clef
         stave.addClef("treble");
       }
 
