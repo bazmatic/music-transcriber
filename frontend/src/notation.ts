@@ -86,33 +86,64 @@ export function eventsToMeasures(
   const beatDuration = 60 / bpm; // seconds per beat
   const gridSize = 0.25; // quantize to 16th notes
 
-  // Convert events to beat-based timing and quantize
   interface QuantizedNote {
     startBeat: number;
     endBeat: number;
     pitchMidi: number;
   }
 
-  // Calculate octave shift to center notes in treble clef range (C4=60 to C6=84)
-  const pitches = events.map((e) => e.pitch_midi);
-  const medianPitch = pitches.sort((a, b) => a - b)[Math.floor(pitches.length / 2)];
-  const targetCenter = 72; // C5 — middle of treble clef
+  // Calculate octave shift to center notes in treble clef range
+  const sortedPitches = events.map((e) => e.pitch_midi).sort((a, b) => a - b);
+  const medianPitch = sortedPitches[Math.floor(sortedPitches.length / 2)];
+  const targetCenter = 72; // C5
   const octaveShift = Math.round((targetCenter - medianPitch) / 12) * 12;
 
-  const quantized: QuantizedNote[] = events
+  // Quantize to beat grid
+  let quantized: QuantizedNote[] = events
     .map((e) => ({
       startBeat: quantizeToGrid(e.start_time / beatDuration, gridSize),
       endBeat: quantizeToGrid(e.end_time / beatDuration, gridSize),
       pitchMidi: e.pitch_midi + octaveShift,
     }))
-    .filter((n) => n.endBeat > n.startBeat); // filter zero-length
+    .filter((n) => n.endBeat > n.startBeat);
 
   if (quantized.length === 0) return [];
 
-  // Sort by start time
-  quantized.sort((a, b) => a.startBeat - b.startBeat);
+  // Sort by start, then by pitch descending (prefer higher melody note)
+  quantized.sort((a, b) => a.startBeat - b.startBeat || b.pitchMidi - a.pitchMidi);
 
-  const totalBeats = Math.max(...quantized.map((n) => n.endBeat));
+  // Merge adjacent same-pitch notes (same logic as synth)
+  const merged: QuantizedNote[] = [];
+  let current = { ...quantized[0] };
+  for (let i = 1; i < quantized.length; i++) {
+    const next = quantized[i];
+    if (
+      next.pitchMidi === current.pitchMidi &&
+      next.startBeat - current.endBeat <= gridSize
+    ) {
+      current.endBeat = Math.max(current.endBeat, next.endBeat);
+    } else {
+      merged.push(current);
+      current = { ...next };
+    }
+  }
+  merged.push(current);
+
+  // Flatten to monophonic: walk a timeline cursor and skip notes that
+  // overlap with an already-placed note. This keeps the first (highest pitch)
+  // note at each time slot.
+  merged.sort((a, b) => a.startBeat - b.startBeat || b.pitchMidi - a.pitchMidi);
+  const mono: QuantizedNote[] = [];
+  let timelineCursor = -Infinity;
+  for (const note of merged) {
+    if (note.startBeat >= timelineCursor - 0.001) {
+      mono.push(note);
+      timelineCursor = note.endBeat;
+    }
+    // else: overlaps with previous note, skip it
+  }
+
+  const totalBeats = Math.max(...mono.map((n) => n.endBeat));
   const numMeasures = Math.ceil(totalBeats / beatsPerMeasure);
   const measures: Measure[] = [];
 
@@ -122,16 +153,14 @@ export function eventsToMeasures(
     const measureNotes: StaffNote[] = [];
     let cursor = measureStart;
 
-    // Get notes that start in this measure
-    const notesInMeasure = quantized.filter(
+    const notesInMeasure = mono.filter(
       (n) => n.startBeat >= measureStart && n.startBeat < measureEnd,
     );
 
     for (const note of notesInMeasure) {
       // Fill gap with rests
-      if (note.startBeat > cursor) {
-        const restBeats = note.startBeat - cursor;
-        fillWithDurations(restBeats, measureNotes, true);
+      if (note.startBeat > cursor + 0.001) {
+        fillWithDurations(note.startBeat - cursor, measureNotes, true);
         cursor = note.startBeat;
       }
 
@@ -139,21 +168,20 @@ export function eventsToMeasures(
       const noteEnd = Math.min(note.endBeat, measureEnd);
       const durationBeats = noteEnd - cursor;
 
-      if (durationBeats > 0) {
-        const { duration } = beatsToDuration(durationBeats);
+      if (durationBeats > 0.001) {
+        const { duration, ticks } = beatsToDuration(durationBeats);
         measureNotes.push({
           keys: [midiToVexKey(note.pitchMidi, useFlats)],
           duration,
           isRest: false,
         });
-        cursor = cursor + beatsToDuration(durationBeats).ticks;
+        cursor += ticks;
       }
     }
 
     // Fill remaining beats with rests
-    if (cursor < measureEnd) {
-      const remaining = measureEnd - cursor;
-      fillWithDurations(remaining, measureNotes, true);
+    if (measureEnd - cursor > 0.001) {
+      fillWithDurations(measureEnd - cursor, measureNotes, true);
     }
 
     measures.push({ notes: measureNotes });
