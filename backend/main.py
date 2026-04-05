@@ -1,0 +1,77 @@
+import os
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+
+from backend.transcribe import transcribe_audio
+
+app = FastAPI(title="Music Transcriber API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+UPLOAD_DIR = Path(__file__).parent / "uploads"
+UPLOAD_DIR.mkdir(exist_ok=True)
+
+ALLOWED_EXTENSIONS = {".mp3", ".ogg", ".wav", ".flac", ".m4a"}
+MAX_FILE_SIZE = 50 * 1024 * 1024  # 50MB
+
+
+@app.post("/api/transcribe")
+async def transcribe(file: UploadFile = File(...)):
+    ext = Path(file.filename).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"Unsupported file type: {ext}")
+
+    contents = await file.read()
+    if len(contents) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=413, detail="File too large (max 50MB)")
+
+    job_id = str(uuid.uuid4())
+    job_dir = UPLOAD_DIR / job_id
+    job_dir.mkdir(parents=True)
+
+    input_path = job_dir / f"input{ext}"
+    input_path.write_bytes(contents)
+
+    try:
+        result = transcribe_audio(str(input_path), str(job_dir))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {e}")
+
+    input_path.unlink(missing_ok=True)
+
+    return {
+        "job_id": job_id,
+        "midi_download_url": f"/api/download/{job_id}/midi",
+        "csv_download_url": f"/api/download/{job_id}/csv",
+        "note_events": result["note_events"],
+        "duration": result["duration"],
+    }
+
+
+@app.get("/api/download/{job_id}/{format}")
+async def download(job_id: str, format: str):
+    job_dir = UPLOAD_DIR / job_id
+    if not job_dir.exists():
+        raise HTTPException(status_code=404, detail="Job not found")
+
+    if format == "midi":
+        file_path = job_dir / "transcription.mid"
+        if not file_path.exists():
+            raise HTTPException(status_code=404, detail="MIDI file not found")
+        return FileResponse(file_path, media_type="audio/midi", filename="transcription.mid")
+    elif format == "csv":
+        file_path = job_dir / "note_events.csv"
+        if not file_path.exists():
+            raise HTTPException(status_code=404, detail="CSV file not found")
+        return FileResponse(file_path, media_type="text/csv", filename="note_events.csv")
+    else:
+        raise HTTPException(status_code=400, detail=f"Unsupported format: {format}")

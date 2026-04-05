@@ -17,7 +17,10 @@ def transcribe_audio(audio_path: str, output_dir: str) -> dict[str, Any]:
     # Build note event dicts
     note_event_dicts = []
     for start_time, end_time, pitch, velocity, pitch_bend_list in note_events:
-        pitch_bend = pitch_bend_list if pitch_bend_list is not None else None
+        if pitch_bend_list is not None:
+            pitch_bend = [float(v) for v in pitch_bend_list]
+        else:
+            pitch_bend = None
         note_event_dicts.append({
             "start_time": round(float(start_time), 4),
             "end_time": round(float(end_time), 4),
