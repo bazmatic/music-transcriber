@@ -18,7 +18,7 @@ export function PlaybackControls({ noteEvents, duration }: PlaybackControlsProps
     };
   }, []);
 
-  const handlePlay = useCallback(() => {
+  const handlePlay = useCallback(async () => {
     if (playing) {
       playerRef.current?.stop();
       setPlaying(false);
@@ -32,7 +32,7 @@ export function PlaybackControls({ noteEvents, duration }: PlaybackControlsProps
     playerRef.current = player;
     setPlaying(true);
 
-    player.play(
+    await player.play(
       noteEvents,
       (time) => setCurrentTime(time),
       () => {

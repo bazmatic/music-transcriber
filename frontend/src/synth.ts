@@ -13,14 +13,19 @@ export class NotePlayer {
   private onProgress: ((time: number) => void) | null = null;
   private onEnd: (() => void) | null = null;
 
-  play(
+  async play(
     events: NoteEvent[],
     onProgress?: (currentTime: number) => void,
     onEnd?: () => void,
   ) {
     this.stop();
 
-    this.ctx = new AudioContext();
+    const ctx = new AudioContext();
+    this.ctx = ctx;
+
+    // Must await resume — browsers suspend AudioContext until user gesture is processed
+    await ctx.resume();
+
     this.onProgress = onProgress ?? null;
     this.onEnd = onEnd ?? null;
     this._duration = events.length > 0
@@ -28,15 +33,15 @@ export class NotePlayer {
       : 0;
 
     // Master volume
-    const master = this.ctx.createGain();
+    const master = ctx.createGain();
     master.gain.value = 0.5;
-    master.connect(this.ctx.destination);
+    master.connect(ctx.destination);
 
     // Compressor to prevent clipping when many notes play at once
-    const compressor = this.ctx.createDynamicsCompressor();
+    const compressor = ctx.createDynamicsCompressor();
     compressor.connect(master);
 
-    this.startTime = this.ctx.currentTime + 0.05;
+    this.startTime = ctx.currentTime + 0.1;
 
     for (const event of events) {
       const freq = midiToFrequency(event.pitch_midi);
@@ -46,20 +51,18 @@ export class NotePlayer {
 
       if (noteDuration <= 0) continue;
 
-      // Use two oscillators for a richer sound
-      const osc = this.ctx.createOscillator();
+      // Two oscillators for a richer sound
+      const osc = ctx.createOscillator();
       osc.type = "triangle";
       osc.frequency.value = freq;
 
-      const osc2 = this.ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
       osc2.type = "sine";
       osc2.frequency.value = freq;
 
-      const gain = this.ctx.createGain();
-      const noteGain = velocity * 0.4;
+      const gain = ctx.createGain();
+      const noteGain = Math.max(0.01, velocity * 0.4);
 
-      // Simple envelope: attack -> sustain -> release
-      // Use cancelAndHoldAtTime-safe approach
       const attackEnd = noteStart + Math.min(0.03, noteDuration * 0.1);
       const releaseStart = noteStart + noteDuration - Math.min(0.15, noteDuration * 0.3);
 
@@ -84,8 +87,8 @@ export class NotePlayer {
 
     // Progress tracking
     const tick = () => {
-      if (!this.ctx) return;
-      const elapsed = this.ctx.currentTime - this.startTime;
+      if (!this.ctx || this.ctx !== ctx) return;
+      const elapsed = ctx.currentTime - this.startTime;
       if (elapsed >= this._duration) {
         this.onProgress?.(this._duration);
         this.stop();
