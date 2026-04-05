@@ -36,3 +36,56 @@ export async function transcribe(file: File): Promise<TranscribeResponse> {
 export function getDownloadUrl(path: string): string {
   return `${API_BASE}${path}`;
 }
+
+/**
+ * Absorb short "slide" notes into the longer note that follows.
+ * When a very short note (under maxSlideLength) is immediately followed
+ * (gap < maxGap) by a longer note 1-2 semitones away, the short note
+ * is a pitch detection artifact. Remove it and extend the following
+ * note's start time back to cover the gap.
+ */
+export function cleanSlideArtifacts(
+  events: NoteEvent[],
+  maxSlideLength = 0.12,
+  maxGap = 0.05,
+): NoteEvent[] {
+  if (events.length < 2) return events;
+
+  const sorted = [...events].sort((a, b) => a.start_time - b.start_time);
+  const removed = new Set<number>();
+
+  for (let i = 0; i < sorted.length - 1; i++) {
+    if (removed.has(i)) continue;
+
+    const current = sorted[i];
+    const currentDuration = current.end_time - current.start_time;
+
+    if (currentDuration > maxSlideLength) continue;
+
+    // Look for a following note that starts near when this one ends
+    for (let j = i + 1; j < sorted.length; j++) {
+      if (removed.has(j)) continue;
+
+      const next = sorted[j];
+      const gap = next.start_time - current.end_time;
+
+      if (gap > maxGap) break; // too far apart
+      if (gap < -maxGap) continue; // overlapping significantly
+
+      const semitoneDistance = Math.abs(next.pitch_midi - current.pitch_midi);
+      const nextDuration = next.end_time - next.start_time;
+
+      if (semitoneDistance >= 1 && semitoneDistance <= 2 && nextDuration > currentDuration * 2) {
+        // This is a slide artifact — absorb into the next note
+        sorted[j] = {
+          ...next,
+          start_time: current.start_time,
+        };
+        removed.add(i);
+        break;
+      }
+    }
+  }
+
+  return sorted.filter((_, i) => !removed.has(i));
+}

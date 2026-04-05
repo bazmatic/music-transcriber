@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { transcribe, type TranscribeResponse } from "./api";
+import { transcribe, cleanSlideArtifacts, type TranscribeResponse } from "./api";
 import { KEY_SIGNATURES } from "./notation";
 import { UploadForm } from "./components/UploadForm";
 import { ProgressBar } from "./components/ProgressBar";
@@ -21,6 +21,7 @@ function App() {
 
     try {
       const data = await transcribe(file);
+      data.note_events = cleanSlideArtifacts(data.note_events);
       setResult(data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Transcription failed");
