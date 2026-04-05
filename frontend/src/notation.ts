@@ -93,11 +93,17 @@ export function eventsToMeasures(
     pitchMidi: number;
   }
 
+  // Calculate octave shift to center notes in treble clef range (C4=60 to C6=84)
+  const pitches = events.map((e) => e.pitch_midi);
+  const medianPitch = pitches.sort((a, b) => a - b)[Math.floor(pitches.length / 2)];
+  const targetCenter = 72; // C5 — middle of treble clef
+  const octaveShift = Math.round((targetCenter - medianPitch) / 12) * 12;
+
   const quantized: QuantizedNote[] = events
     .map((e) => ({
       startBeat: quantizeToGrid(e.start_time / beatDuration, gridSize),
       endBeat: quantizeToGrid(e.end_time / beatDuration, gridSize),
-      pitchMidi: e.pitch_midi,
+      pitchMidi: e.pitch_midi + octaveShift,
     }))
     .filter((n) => n.endBeat > n.startBeat); // filter zero-length
 
