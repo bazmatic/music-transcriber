@@ -5,11 +5,13 @@ import { NotePlayer } from "../synth";
 interface PlaybackControlsProps {
   noteEvents: NoteEvent[];
   duration: number;
+  audioFile?: File;
 }
 
-export function PlaybackControls({ noteEvents, duration }: PlaybackControlsProps) {
+export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackControlsProps) {
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [withOriginalAudio, setWithOriginalAudio] = useState(false);
   const playerRef = useRef<NotePlayer | null>(null);
 
   useEffect(() => {
@@ -39,8 +41,9 @@ export function PlaybackControls({ noteEvents, duration }: PlaybackControlsProps
         setPlaying(false);
         setCurrentTime(0);
       },
+      withOriginalAudio ? audioFile : undefined,
     );
-  }, [playing, noteEvents]);
+  }, [playing, noteEvents, withOriginalAudio, audioFile]);
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -62,6 +65,18 @@ export function PlaybackControls({ noteEvents, duration }: PlaybackControlsProps
       >
         {playing ? "Stop" : "Play"}
       </button>
+
+      {audioFile && (
+        <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "13px", cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={withOriginalAudio}
+            onChange={(e) => setWithOriginalAudio(e.target.checked)}
+            disabled={playing}
+          />
+          Play original audio
+        </label>
+      )}
 
       <div
         style={{
