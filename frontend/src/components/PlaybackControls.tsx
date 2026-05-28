@@ -88,7 +88,7 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
         <input
           type="range"
           min={0}
-          max={1}
+          max={2}
           step={0.05}
           value={volume}
           onChange={(e) => {
