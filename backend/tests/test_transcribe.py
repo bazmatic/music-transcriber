@@ -82,3 +82,33 @@ def test_transcribe_audio_note_event_structure():
                 assert isinstance(event["velocity"], int)
     finally:
         os.unlink(test_audio_path)
+
+
+def test_transcribe_audio_accepts_sensitivity_params():
+    """transcribe_audio should accept and forward sensitivity params without error."""
+    import wave, struct, math, tempfile, os
+    from backend.transcribe import transcribe_audio
+
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+        test_audio_path = f.name
+        sample_rate = 22050
+        num_samples = sample_rate  # 1 second
+        samples = [int(32767 * math.sin(2 * math.pi * 440 * t / sample_rate)) for t in range(num_samples)]
+        with wave.open(f.name, "w") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(sample_rate)
+            wav.writeframes(struct.pack(f"<{num_samples}h", *samples))
+
+    try:
+        with tempfile.TemporaryDirectory() as output_dir:
+            result = transcribe_audio(
+                test_audio_path,
+                output_dir,
+                onset_threshold=0.2,
+                frame_threshold=0.2,
+                minimum_note_length=20.0,
+            )
+            assert "note_events" in result
+    finally:
+        os.unlink(test_audio_path)
