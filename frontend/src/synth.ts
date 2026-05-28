@@ -234,6 +234,115 @@ export class NotePlayer {
     this.animationFrame = requestAnimationFrame(tick);
   }
 
+  async renderToWav(
+    events: NoteEvent[],
+    instrument?: InstrumentConfig,
+    volume = 0.8,
+    slide = false,
+  ): Promise<void> {
+    const inst = instrument ?? INSTRUMENTS.piano;
+    const merged = mergeAdjacentNotes(events);
+    if (merged.length === 0) return;
+
+    const duration = Math.max(...merged.map((e) => e.end_time)) + 0.5;
+    const sampleRate = 44100;
+    const offlineCtx = new OfflineAudioContext(2, Math.ceil(sampleRate * duration), sampleRate);
+
+    const synthGain = offlineCtx.createGain();
+    synthGain.gain.value = volume;
+    synthGain.connect(offlineCtx.destination);
+
+    const compressor = offlineCtx.createDynamicsCompressor();
+    compressor.connect(synthGain);
+
+    const notesByTime = [...merged].sort((a, b) => a.start_time - b.start_time);
+    const slideTarget = new Map<number, NoteEvent>();
+    const slidedInto = new Set<number>();
+
+    if (slide) {
+      for (let i = 0; i < notesByTime.length - 1; i++) {
+        const gap = notesByTime[i + 1].start_time - notesByTime[i].end_time;
+        if (gap >= 0 && gap <= 0.15 && !slidedInto.has(i + 1)) {
+          slideTarget.set(i, notesByTime[i + 1]);
+          slidedInto.add(i + 1);
+        }
+      }
+    }
+
+    for (let i = 0; i < notesByTime.length; i++) {
+      if (slidedInto.has(i)) continue;
+
+      const event = notesByTime[i];
+      const freq = midiToFrequency(event.pitch_midi);
+      const velocity = event.velocity / 127;
+      const noteStart = event.start_time;
+      const noteDuration = event.end_time - event.start_time;
+
+      if (noteDuration <= 0) continue;
+
+      const osc = offlineCtx.createOscillator();
+      osc.type = inst.osc1;
+      osc.frequency.value = freq;
+
+      const osc2 = offlineCtx.createOscillator();
+      osc2.type = inst.osc2;
+      osc2.frequency.value = freq;
+
+      const gain = offlineCtx.createGain();
+      const noteGain = Math.max(0.01, velocity * 0.4);
+      const attackEnd = noteStart + Math.min(0.03 * inst.attackFactor, noteDuration * 0.1);
+      const releaseStart = noteStart + noteDuration - Math.min(0.15 * inst.releaseFactor, noteDuration * 0.3);
+
+      gain.gain.setValueAtTime(0.001, noteStart);
+      gain.gain.exponentialRampToValueAtTime(noteGain, attackEnd);
+
+      const nextNote = slideTarget.get(i);
+      if (nextNote) {
+        const slideStart = noteStart + noteDuration;
+        const slideEnd = nextNote.start_time;
+        const nextFreq = midiToFrequency(nextNote.pitch_midi);
+        const nextNoteEnd = nextNote.end_time;
+        const nextRelease = nextNoteEnd - Math.min(0.15 * inst.releaseFactor, (nextNote.end_time - nextNote.start_time) * 0.3);
+
+        osc.frequency.setValueAtTime(freq, slideStart);
+        osc.frequency.linearRampToValueAtTime(nextFreq, slideEnd);
+        osc2.frequency.setValueAtTime(freq, slideStart);
+        osc2.frequency.linearRampToValueAtTime(nextFreq, slideEnd);
+
+        if (releaseStart > attackEnd) gain.gain.setValueAtTime(noteGain, releaseStart);
+        gain.gain.setValueAtTime(noteGain, slideStart);
+        if (nextRelease > slideStart) gain.gain.setValueAtTime(noteGain, nextRelease);
+        gain.gain.exponentialRampToValueAtTime(0.001, nextNoteEnd);
+
+        osc.start(noteStart);
+        osc.stop(nextNoteEnd + 0.02);
+        osc2.start(noteStart);
+        osc2.stop(nextNoteEnd + 0.02);
+      } else {
+        if (releaseStart > attackEnd) gain.gain.setValueAtTime(noteGain, releaseStart);
+        gain.gain.exponentialRampToValueAtTime(0.001, noteStart + noteDuration);
+
+        osc.start(noteStart);
+        osc.stop(noteStart + noteDuration + 0.02);
+        osc2.start(noteStart);
+        osc2.stop(noteStart + noteDuration + 0.02);
+      }
+
+      osc.connect(gain);
+      osc2.connect(gain);
+      gain.connect(compressor);
+    }
+
+    const audioBuffer = await offlineCtx.startRendering();
+    const blob = encodeWav(audioBuffer);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "piano-roll.wav";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   stop() {
     if (this.animationFrame) {
       cancelAnimationFrame(this.animationFrame);
@@ -254,4 +363,43 @@ export class NotePlayer {
       this.ctx = null;
     }
   }
+}
+
+function encodeWav(buffer: AudioBuffer): Blob {
+  const numChannels = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  const bytesPerSample = 2;
+  const blockAlign = numChannels * bytesPerSample;
+  const dataLength = buffer.length * blockAlign;
+  const arrayBuf = new ArrayBuffer(44 + dataLength);
+  const view = new DataView(arrayBuf);
+
+  const str = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
+  };
+
+  str(0, "RIFF");
+  view.setUint32(4, 36 + dataLength, true);
+  str(8, "WAVE");
+  str(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  str(36, "data");
+  view.setUint32(40, dataLength, true);
+
+  let offset = 44;
+  for (let i = 0; i < buffer.length; i++) {
+    for (let ch = 0; ch < numChannels; ch++) {
+      const s = Math.max(-1, Math.min(1, buffer.getChannelData(ch)[i]));
+      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      offset += 2;
+    }
+  }
+
+  return new Blob([arrayBuf], { type: "audio/wav" });
 }

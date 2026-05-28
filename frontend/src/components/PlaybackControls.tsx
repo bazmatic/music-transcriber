@@ -10,6 +10,7 @@ interface PlaybackControlsProps {
 
 export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackControlsProps) {
   const [playing, setPlaying] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [withOriginalAudio, setWithOriginalAudio] = useState(false);
   const [instrumentKey, setInstrumentKey] = useState("piano");
@@ -72,6 +73,31 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
         }}
       >
         {playing ? "Stop" : "Play"}
+      </button>
+
+      <button
+        onClick={async () => {
+          setExporting(true);
+          try {
+            const player = new NotePlayer();
+            await player.renderToWav(noteEvents, INSTRUMENTS[instrumentKey], volume, withSlide);
+          } finally {
+            setExporting(false);
+          }
+        }}
+        disabled={noteEvents.length === 0 || playing || exporting}
+        style={{
+          padding: "0.5rem 1rem",
+          background: "#5b8dd9",
+          color: "white",
+          border: "none",
+          borderRadius: "4px",
+          cursor: noteEvents.length === 0 || playing || exporting ? "not-allowed" : "pointer",
+          fontSize: "14px",
+          opacity: exporting ? 0.7 : 1,
+        }}
+      >
+        {exporting ? "Exporting…" : "Export WAV"}
       </button>
 
       <select
