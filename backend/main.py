@@ -1,8 +1,9 @@
 import os
 import uuid
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
@@ -25,7 +26,12 @@ MAX_FILE_SIZE = 50 * 1024 * 1024  # 50MB
 
 
 @app.post("/api/transcribe")
-async def transcribe(file: UploadFile = File(...)):
+async def transcribe(
+    file: UploadFile = File(...),
+    onset_threshold: Annotated[float, Form(ge=0.05, le=0.95)] = 0.6,
+    frame_threshold: Annotated[float, Form(ge=0.05, le=0.95)] = 0.5,
+    minimum_note_length: Annotated[float, Form(ge=10, le=500)] = 80.0,
+):
     ext = Path(file.filename).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail=f"Unsupported file type: {ext}")
@@ -42,7 +48,13 @@ async def transcribe(file: UploadFile = File(...)):
     input_path.write_bytes(contents)
 
     try:
-        result = transcribe_audio(str(input_path), str(job_dir))
+        result = transcribe_audio(
+            str(input_path),
+            str(job_dir),
+            onset_threshold=onset_threshold,
+            frame_threshold=frame_threshold,
+            minimum_note_length=minimum_note_length,
+        )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Transcription failed: {e}")
 

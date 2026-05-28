@@ -79,3 +79,55 @@ def test_download_csv(client, sine_wav_bytes):
 def test_download_nonexistent_job(client):
     response = client.get("/api/download/nonexistent/midi")
     assert response.status_code == 404
+
+
+def test_transcribe_endpoint_accepts_sensitivity_params(client, sine_wav_bytes):
+    """Endpoint should accept and apply sensitivity params."""
+    response = client.post(
+        "/api/transcribe",
+        data={
+            "onset_threshold": "0.2",
+            "frame_threshold": "0.2",
+            "minimum_note_length": "20",
+        },
+        files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert "note_events" in data
+
+
+def test_transcribe_endpoint_rejects_out_of_range_onset_threshold(client, sine_wav_bytes):
+    response = client.post(
+        "/api/transcribe",
+        data={"onset_threshold": "1.5"},
+        files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
+    )
+    assert response.status_code == 422
+
+
+def test_transcribe_endpoint_rejects_out_of_range_frame_threshold(client, sine_wav_bytes):
+    response = client.post(
+        "/api/transcribe",
+        data={"frame_threshold": "0.0"},
+        files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
+    )
+    assert response.status_code == 422
+
+
+def test_transcribe_endpoint_rejects_out_of_range_minimum_note_length(client, sine_wav_bytes):
+    response = client.post(
+        "/api/transcribe",
+        data={"minimum_note_length": "5"},
+        files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
+    )
+    assert response.status_code == 422
+
+
+def test_transcribe_endpoint_uses_defaults_when_params_omitted(client, sine_wav_bytes):
+    """Omitting sensitivity params should work (defaults apply)."""
+    response = client.post(
+        "/api/transcribe",
+        files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
+    )
+    assert response.status_code == 200
