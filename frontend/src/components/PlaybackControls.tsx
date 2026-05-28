@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import type { NoteEvent } from "../api";
-import { NotePlayer } from "../synth";
+import { NotePlayer, INSTRUMENTS } from "../synth";
 
 interface PlaybackControlsProps {
   noteEvents: NoteEvent[];
@@ -12,6 +12,7 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [withOriginalAudio, setWithOriginalAudio] = useState(false);
+  const [instrumentKey, setInstrumentKey] = useState("piano");
   const playerRef = useRef<NotePlayer | null>(null);
 
   useEffect(() => {
@@ -42,8 +43,9 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
         setCurrentTime(0);
       },
       withOriginalAudio ? audioFile : undefined,
+      INSTRUMENTS[instrumentKey],
     );
-  }, [playing, noteEvents, withOriginalAudio, audioFile]);
+  }, [playing, noteEvents, withOriginalAudio, audioFile, instrumentKey]);
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -65,6 +67,17 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
       >
         {playing ? "Stop" : "Play"}
       </button>
+
+      <select
+        value={instrumentKey}
+        onChange={(e) => setInstrumentKey(e.target.value)}
+        disabled={playing}
+        style={{ fontSize: "13px", padding: "0.25rem 0.4rem", borderRadius: "4px", border: "1px solid #ccc" }}
+      >
+        {Object.entries(INSTRUMENTS).map(([key, inst]) => (
+          <option key={key} value={key}>{inst.label}</option>
+        ))}
+      </select>
 
       {audioFile && (
         <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "13px", cursor: "pointer" }}>

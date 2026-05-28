@@ -4,6 +4,22 @@ function midiToFrequency(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+export interface InstrumentConfig {
+  label: string;
+  osc1: OscillatorType;
+  osc2: OscillatorType;
+  attackFactor: number;
+  releaseFactor: number;
+}
+
+export const INSTRUMENTS: Record<string, InstrumentConfig> = {
+  piano:   { label: "Piano",   osc1: "triangle", osc2: "sine",     attackFactor: 1,   releaseFactor: 1   },
+  flute:   { label: "Flute",   osc1: "sine",     osc2: "sine",     attackFactor: 3,   releaseFactor: 2   },
+  organ:   { label: "Organ",   osc1: "square",   osc2: "sawtooth", attackFactor: 0.1, releaseFactor: 0.1 },
+  guitar:  { label: "Guitar",  osc1: "sawtooth", osc2: "triangle", attackFactor: 0.3, releaseFactor: 3   },
+  strings: { label: "Strings", osc1: "sawtooth", osc2: "sawtooth", attackFactor: 5,   releaseFactor: 0.5 },
+};
+
 /**
  * Merge adjacent notes on the same pitch where the gap between them
  * is smaller than `maxGap` seconds. This fixes the stuttering caused
@@ -52,7 +68,9 @@ export class NotePlayer {
     onProgress?: (currentTime: number) => void,
     onEnd?: () => void,
     audioFile?: File,
+    instrument?: InstrumentConfig,
   ) {
+    const inst = instrument ?? INSTRUMENTS.piano;
     this.stop();
 
     const ctx = new AudioContext();
@@ -100,20 +118,19 @@ export class NotePlayer {
 
       if (noteDuration <= 0) continue;
 
-      // Two oscillators for a richer sound
       const osc = ctx.createOscillator();
-      osc.type = "triangle";
+      osc.type = inst.osc1;
       osc.frequency.value = freq;
 
       const osc2 = ctx.createOscillator();
-      osc2.type = "sine";
+      osc2.type = inst.osc2;
       osc2.frequency.value = freq;
 
       const gain = ctx.createGain();
       const noteGain = Math.max(0.01, velocity * 0.4);
 
-      const attackEnd = noteStart + Math.min(0.03, noteDuration * 0.1);
-      const releaseStart = noteStart + noteDuration - Math.min(0.15, noteDuration * 0.3);
+      const attackEnd = noteStart + Math.min(0.03 * inst.attackFactor, noteDuration * 0.1);
+      const releaseStart = noteStart + noteDuration - Math.min(0.15 * inst.releaseFactor, noteDuration * 0.3);
 
       gain.gain.setValueAtTime(0.001, noteStart);
       gain.gain.exponentialRampToValueAtTime(noteGain, attackEnd);
