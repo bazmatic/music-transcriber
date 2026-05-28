@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { transcribe, cleanSlideArtifacts, type TranscribeResponse } from "./api";
+import { transcribe, cleanSlideArtifacts, type TranscribeResponse, type TranscribeParams } from "./api";
 import { KEY_SIGNATURES } from "./notation";
 import { UploadForm } from "./components/UploadForm";
 import { ProgressBar } from "./components/ProgressBar";
@@ -14,13 +14,13 @@ function App() {
   const [result, setResult] = useState<TranscribeResponse | null>(null);
   const [keySignature, setKeySignature] = useState("C");
 
-  async function handleSubmit(file: File) {
+  async function handleSubmit(file: File, params: TranscribeParams) {
     setLoading(true);
     setError(null);
     setResult(null);
 
     try {
-      const data = await transcribe(file);
+      const data = await transcribe(file, params);
       data.note_events = cleanSlideArtifacts(data.note_events);
       setResult(data);
     } catch (e) {
