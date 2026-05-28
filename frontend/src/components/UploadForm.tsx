@@ -1,15 +1,17 @@
 import { useState, useRef } from "react";
+import { DEFAULT_TRANSCRIBE_PARAMS, type TranscribeParams } from "../api";
 
 const ALLOWED_EXTENSIONS = [".mp3", ".ogg", ".wav", ".flac", ".m4a"];
 
 interface UploadFormProps {
-  onSubmit: (file: File) => void;
+  onSubmit: (file: File, params: TranscribeParams) => void;
   disabled: boolean;
 }
 
 export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [params, setParams] = useState<TranscribeParams>(DEFAULT_TRANSCRIBE_PARAMS);
   const inputRef = useRef<HTMLInputElement>(null);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -31,12 +33,69 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (selectedFile) {
-      onSubmit(selectedFile);
+      onSubmit(selectedFile, params);
     }
+  }
+
+  function updateParam<K extends keyof TranscribeParams>(key: K, value: number) {
+    setParams((prev) => ({ ...prev, [key]: value }));
   }
 
   return (
     <form onSubmit={handleSubmit} style={{ marginBottom: "1rem" }}>
+      <div style={{ marginBottom: "1rem" }}>
+        <div style={{ marginBottom: "0.75rem" }}>
+          <label htmlFor="onset-threshold" style={{ display: "block", fontSize: "14px", marginBottom: "0.25rem" }}>
+            Note sensitivity: <strong>{params.onsetThreshold.toFixed(2)}</strong>
+          </label>
+          <input
+            id="onset-threshold"
+            type="range"
+            min={0.05}
+            max={0.95}
+            step={0.05}
+            value={params.onsetThreshold}
+            disabled={disabled}
+            onChange={(e) => updateParam("onsetThreshold", parseFloat(e.target.value))}
+            style={{ width: "200px" }}
+          />
+        </div>
+
+        <div style={{ marginBottom: "0.75rem" }}>
+          <label htmlFor="frame-threshold" style={{ display: "block", fontSize: "14px", marginBottom: "0.25rem" }}>
+            Sustain sensitivity: <strong>{params.frameThreshold.toFixed(2)}</strong>
+          </label>
+          <input
+            id="frame-threshold"
+            type="range"
+            min={0.05}
+            max={0.95}
+            step={0.05}
+            value={params.frameThreshold}
+            disabled={disabled}
+            onChange={(e) => updateParam("frameThreshold", parseFloat(e.target.value))}
+            style={{ width: "200px" }}
+          />
+        </div>
+
+        <div style={{ marginBottom: "0.75rem" }}>
+          <label htmlFor="minimum-note-length" style={{ display: "block", fontSize: "14px", marginBottom: "0.25rem" }}>
+            Shortest note: <strong>{params.minimumNoteLength} ms</strong>
+          </label>
+          <input
+            id="minimum-note-length"
+            type="range"
+            min={10}
+            max={500}
+            step={10}
+            value={params.minimumNoteLength}
+            disabled={disabled}
+            onChange={(e) => updateParam("minimumNoteLength", parseInt(e.target.value, 10))}
+            style={{ width: "200px" }}
+          />
+        </div>
+      </div>
+
       <div>
         <input
           ref={inputRef}
