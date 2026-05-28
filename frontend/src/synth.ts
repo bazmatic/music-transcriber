@@ -77,6 +77,7 @@ export class NotePlayer {
     audioFile?: File,
     instrument?: InstrumentConfig,
     volume = 0.8,
+    slide = false,
   ) {
     const inst = instrument ?? INSTRUMENTS.piano;
     this.stop();
@@ -119,7 +120,26 @@ export class NotePlayer {
 
     this.startTime = ctx.currentTime + 0.1;
 
-    for (const event of merged) {
+    // Sort by time for slide detection; harmless when slide is off
+    const notesByTime = [...merged].sort((a, b) => a.start_time - b.start_time);
+
+    // For each note, find whether it should glide into the next one
+    const slideTarget = new Map<number, NoteEvent>();
+    const slidedInto = new Set<number>();
+    if (slide) {
+      for (let i = 0; i < notesByTime.length - 1; i++) {
+        const gap = notesByTime[i + 1].start_time - notesByTime[i].end_time;
+        if (gap >= 0 && gap <= 0.15 && !slidedInto.has(i + 1)) {
+          slideTarget.set(i, notesByTime[i + 1]);
+          slidedInto.add(i + 1);
+        }
+      }
+    }
+
+    for (let i = 0; i < notesByTime.length; i++) {
+      if (slidedInto.has(i)) continue;
+
+      const event = notesByTime[i];
       const freq = midiToFrequency(event.pitch_midi);
       const velocity = event.velocity / 127;
       const noteStart = this.startTime + event.start_time;
@@ -143,19 +163,44 @@ export class NotePlayer {
 
       gain.gain.setValueAtTime(0.001, noteStart);
       gain.gain.exponentialRampToValueAtTime(noteGain, attackEnd);
-      if (releaseStart > attackEnd) {
-        gain.gain.setValueAtTime(noteGain, releaseStart);
+
+      const nextNote = slideTarget.get(i);
+      if (nextNote) {
+        const slideStart = noteStart + noteDuration;
+        const slideEnd = this.startTime + nextNote.start_time;
+        const nextFreq = midiToFrequency(nextNote.pitch_midi);
+        const nextNoteEnd = this.startTime + nextNote.end_time;
+        const nextRelease = nextNoteEnd - Math.min(0.15 * inst.releaseFactor, (nextNote.end_time - nextNote.start_time) * 0.3);
+
+        // Glide frequency across the gap into the next note's pitch
+        osc.frequency.setValueAtTime(freq, slideStart);
+        osc.frequency.linearRampToValueAtTime(nextFreq, slideEnd);
+        osc2.frequency.setValueAtTime(freq, slideStart);
+        osc2.frequency.linearRampToValueAtTime(nextFreq, slideEnd);
+
+        // Hold gain through gap, release at end of next note
+        if (releaseStart > attackEnd) gain.gain.setValueAtTime(noteGain, releaseStart);
+        gain.gain.setValueAtTime(noteGain, slideStart);
+        if (nextRelease > slideStart) gain.gain.setValueAtTime(noteGain, nextRelease);
+        gain.gain.exponentialRampToValueAtTime(0.001, nextNoteEnd);
+
+        osc.start(noteStart);
+        osc.stop(nextNoteEnd + 0.02);
+        osc2.start(noteStart);
+        osc2.stop(nextNoteEnd + 0.02);
+      } else {
+        if (releaseStart > attackEnd) gain.gain.setValueAtTime(noteGain, releaseStart);
+        gain.gain.exponentialRampToValueAtTime(0.001, noteStart + noteDuration);
+
+        osc.start(noteStart);
+        osc.stop(noteStart + noteDuration + 0.02);
+        osc2.start(noteStart);
+        osc2.stop(noteStart + noteDuration + 0.02);
       }
-      gain.gain.exponentialRampToValueAtTime(0.001, noteStart + noteDuration);
 
       osc.connect(gain);
       osc2.connect(gain);
       gain.connect(compressor);
-
-      osc.start(noteStart);
-      osc.stop(noteStart + noteDuration + 0.02);
-      osc2.start(noteStart);
-      osc2.stop(noteStart + noteDuration + 0.02);
 
       this.scheduledNodes.push(osc, osc2);
     }

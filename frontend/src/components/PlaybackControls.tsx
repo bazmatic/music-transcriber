@@ -14,6 +14,7 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
   const [withOriginalAudio, setWithOriginalAudio] = useState(false);
   const [instrumentKey, setInstrumentKey] = useState("piano");
   const [volume, setVolume] = useState(0.8);
+  const [withSlide, setWithSlide] = useState(false);
   const playerRef = useRef<NotePlayer | null>(null);
 
   useEffect(() => {
@@ -46,8 +47,9 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
       withOriginalAudio ? audioFile : undefined,
       INSTRUMENTS[instrumentKey],
       volume,
+      withSlide,
     );
-  }, [playing, noteEvents, withOriginalAudio, audioFile, instrumentKey, volume]);
+  }, [playing, noteEvents, withOriginalAudio, audioFile, instrumentKey, volume, withSlide]);
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -96,6 +98,16 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
           }}
           style={{ width: "70px" }}
         />
+      </label>
+
+      <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "13px", cursor: "pointer" }}>
+        <input
+          type="checkbox"
+          checked={withSlide}
+          onChange={(e) => setWithSlide(e.target.checked)}
+          disabled={playing}
+        />
+        Slide
       </label>
 
       {audioFile && (
