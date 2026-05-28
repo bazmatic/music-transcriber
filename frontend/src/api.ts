@@ -14,11 +14,26 @@ export interface TranscribeResponse {
   duration: number;
 }
 
+export interface TranscribeParams {
+  onsetThreshold: number;    // 0.05–0.95
+  frameThreshold: number;    // 0.05–0.95
+  minimumNoteLength: number; // 10–500 ms
+}
+
+export const DEFAULT_TRANSCRIBE_PARAMS: TranscribeParams = {
+  onsetThreshold: 0.6,
+  frameThreshold: 0.5,
+  minimumNoteLength: 80,
+};
+
 const API_BASE = "";
 
-export async function transcribe(file: File): Promise<TranscribeResponse> {
+export async function transcribe(file: File, params: TranscribeParams): Promise<TranscribeResponse> {
   const formData = new FormData();
   formData.append("file", file);
+  formData.append("onset_threshold", String(params.onsetThreshold));
+  formData.append("frame_threshold", String(params.frameThreshold));
+  formData.append("minimum_note_length", String(Math.round(params.minimumNoteLength)));
 
   const response = await fetch(`${API_BASE}/api/transcribe`, {
     method: "POST",
