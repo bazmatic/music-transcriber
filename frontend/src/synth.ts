@@ -57,7 +57,7 @@ function mergeAdjacentNotes(events: NoteEvent[], maxGap = 0.05): NoteEvent[] {
 export class NotePlayer {
   private ctx: AudioContext | null = null;
   private scheduledNodes: AudioScheduledSourceNode[] = [];
-  private masterGain: GainNode | null = null;
+  private synthGain: GainNode | null = null;
   private startTime = 0;
   private _duration = 0;
   private animationFrame = 0;
@@ -65,8 +65,8 @@ export class NotePlayer {
   private onEnd: (() => void) | null = null;
 
   setVolume(volume: number) {
-    if (this.masterGain) {
-      this.masterGain.gain.value = volume;
+    if (this.synthGain) {
+      this.synthGain.gain.value = volume;
     }
   }
 
@@ -97,15 +97,15 @@ export class NotePlayer {
     // Merge fragmented notes on the same pitch before scheduling
     const merged = mergeAdjacentNotes(events);
 
-    // Master volume
-    const master = ctx.createGain();
-    master.gain.value = volume;
-    this.masterGain = master;
-    master.connect(ctx.destination);
+    // Synth-only volume (does not affect original audio)
+    const synthGain = ctx.createGain();
+    synthGain.gain.value = volume;
+    this.synthGain = synthGain;
+    synthGain.connect(ctx.destination);
 
     // Compressor to prevent clipping when many notes play at once
     const compressor = ctx.createDynamicsCompressor();
-    compressor.connect(master);
+    compressor.connect(synthGain);
 
     // Decode original audio before locking startTime
     let originalAudioBuffer: AudioBuffer | null = null;
@@ -209,7 +209,7 @@ export class NotePlayer {
     if (originalAudioBuffer) {
       const source = ctx.createBufferSource();
       source.buffer = originalAudioBuffer;
-      source.connect(master);
+      source.connect(ctx.destination);
       source.start(this.startTime);
       this.scheduledNodes.push(source);
     }
@@ -244,7 +244,7 @@ export class NotePlayer {
       }
     }
     this.scheduledNodes = [];
-    this.masterGain = null;
+    this.synthGain = null;
     if (this.ctx) {
       this.ctx.close();
       this.ctx = null;
