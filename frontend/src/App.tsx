@@ -13,8 +13,10 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TranscribeResponse | null>(null);
   const [keySignature, setKeySignature] = useState("C");
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
 
   async function handleSubmit(file: File, params: TranscribeParams) {
+    setUploadedFile(file);
     setLoading(true);
     setError(null);
     setResult(null);
@@ -46,7 +48,11 @@ function App() {
       {result && (
         <>
           <PianoRoll noteEvents={result.note_events} duration={result.duration} />
-          <PlaybackControls noteEvents={result.note_events} duration={result.duration} />
+          <PlaybackControls
+            noteEvents={result.note_events}
+            duration={result.duration}
+            audioFile={uploadedFile ?? undefined}
+          />
 
           <div style={{ margin: "1rem 0", display: "flex", alignItems: "center", gap: "0.75rem" }}>
             <label htmlFor="key-select" style={{ fontSize: "14px", fontWeight: 500 }}>
