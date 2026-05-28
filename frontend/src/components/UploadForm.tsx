@@ -45,7 +45,7 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
     <form onSubmit={handleSubmit} style={{ marginBottom: "1rem" }}>
       <div style={{ marginBottom: "1rem" }}>
         <div style={{ marginBottom: "0.75rem" }}>
-          <label htmlFor="onset-threshold" style={{ display: "block", fontSize: "14px", marginBottom: "0.25rem" }}>
+          <label htmlFor="onset-threshold" style={{ display: "block", fontSize: "14px", marginBottom: "0.25rem" }} title="How confident the model must be to detect a new note. Lower = more notes detected, useful for speech or quiet audio.">
             Note sensitivity: <strong>{params.onsetThreshold.toFixed(2)}</strong>
           </label>
           <input
@@ -62,7 +62,7 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
         </div>
 
         <div style={{ marginBottom: "0.75rem" }}>
-          <label htmlFor="frame-threshold" style={{ display: "block", fontSize: "14px", marginBottom: "0.25rem" }}>
+          <label htmlFor="frame-threshold" style={{ display: "block", fontSize: "14px", marginBottom: "0.25rem" }} title="How confident the model must be to keep a note active. Lower = notes last longer and more are kept.">
             Sustain sensitivity: <strong>{params.frameThreshold.toFixed(2)}</strong>
           </label>
           <input
@@ -70,7 +70,7 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
             type="range"
             min={0.05}
             max={0.95}
-            step={0.05}
+            step={0.01}
             value={params.frameThreshold}
             disabled={disabled}
             onChange={(e) => updateParam("frameThreshold", parseFloat(e.target.value))}
@@ -79,7 +79,7 @@ export function UploadForm({ onSubmit, disabled }: UploadFormProps) {
         </div>
 
         <div style={{ marginBottom: "0.75rem" }}>
-          <label htmlFor="minimum-note-length" style={{ display: "block", fontSize: "14px", marginBottom: "0.25rem" }}>
+          <label htmlFor="minimum-note-length" style={{ display: "block", fontSize: "14px", marginBottom: "0.25rem" }} title="Notes shorter than this are discarded. Lower values capture short sounds like consonants in speech.">
             Shortest note: <strong>{params.minimumNoteLength} ms</strong>
           </label>
           <input
