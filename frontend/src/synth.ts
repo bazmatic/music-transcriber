@@ -40,7 +40,7 @@ function mergeAdjacentNotes(events: NoteEvent[], maxGap = 0.05): NoteEvent[] {
 
 export class NotePlayer {
   private ctx: AudioContext | null = null;
-  private scheduledNodes: OscillatorNode[] = [];
+  private scheduledNodes: AudioScheduledSourceNode[] = [];
   private startTime = 0;
   private _duration = 0;
   private animationFrame = 0;
@@ -51,6 +51,7 @@ export class NotePlayer {
     events: NoteEvent[],
     onProgress?: (currentTime: number) => void,
     onEnd?: () => void,
+    audioFile?: File,
   ) {
     this.stop();
 
@@ -77,6 +78,17 @@ export class NotePlayer {
     // Compressor to prevent clipping when many notes play at once
     const compressor = ctx.createDynamicsCompressor();
     compressor.connect(master);
+
+    // Decode original audio before locking startTime
+    let originalAudioBuffer: AudioBuffer | null = null;
+    if (audioFile) {
+      try {
+        const arrayBuffer = await audioFile.arrayBuffer();
+        originalAudioBuffer = await ctx.decodeAudioData(arrayBuffer);
+      } catch (err) {
+        console.warn("Failed to decode original audio for playback:", err);
+      }
+    }
 
     this.startTime = ctx.currentTime + 0.1;
 
@@ -120,6 +132,15 @@ export class NotePlayer {
       osc2.stop(noteStart + noteDuration + 0.02);
 
       this.scheduledNodes.push(osc, osc2);
+    }
+
+    // Schedule original audio in the same AudioContext at the same startTime
+    if (originalAudioBuffer) {
+      const source = ctx.createBufferSource();
+      source.buffer = originalAudioBuffer;
+      source.connect(master);
+      source.start(this.startTime);
+      this.scheduledNodes.push(source);
     }
 
     // Progress tracking
