@@ -11,6 +11,7 @@ interface PlaybackControlsProps {
 export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackControlsProps) {
   const [playing, setPlaying] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportWithSource, setExportWithSource] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [withOriginalAudio, setWithOriginalAudio] = useState(false);
   const [instrumentKey, setInstrumentKey] = useState("piano");
@@ -80,7 +81,14 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
           setExporting(true);
           try {
             const player = new NotePlayer();
-            await player.renderToWav(noteEvents, INSTRUMENTS[instrumentKey], volume, withSlide);
+            await player.renderToWav(
+              noteEvents,
+              INSTRUMENTS[instrumentKey],
+              volume,
+              withSlide,
+              exportWithSource ? audioFile : undefined,
+              audioVolume,
+            );
           } finally {
             setExporting(false);
           }
@@ -99,6 +107,18 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
       >
         {exporting ? "Exporting…" : "Export WAV"}
       </button>
+
+      {audioFile && (
+        <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "13px", cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={exportWithSource}
+            onChange={(e) => setExportWithSource(e.target.checked)}
+            disabled={exporting}
+          />
+          Mix source
+        </label>
+      )}
 
       <select
         value={instrumentKey}

@@ -239,12 +239,30 @@ export class NotePlayer {
     instrument?: InstrumentConfig,
     volume = 0.8,
     slide = false,
+    audioFile?: File,
+    audioVolume = 0.3,
   ): Promise<void> {
     const inst = instrument ?? INSTRUMENTS.piano;
     const merged = mergeAdjacentNotes(events);
     if (merged.length === 0) return;
 
-    const duration = Math.max(...merged.map((e) => e.end_time)) + 0.5;
+    // Decode source audio first so we know its duration for sizing the offline context
+    let originalAudioBuffer: AudioBuffer | null = null;
+    if (audioFile) {
+      try {
+        const tempCtx = new AudioContext();
+        originalAudioBuffer = await tempCtx.decodeAudioData(await audioFile.arrayBuffer());
+        await tempCtx.close();
+      } catch (err) {
+        console.warn("Failed to decode source audio for export:", err);
+      }
+    }
+
+    const synthDuration = Math.max(...merged.map((e) => e.end_time)) + 0.5;
+    const duration = originalAudioBuffer
+      ? Math.max(synthDuration, originalAudioBuffer.duration + 0.1)
+      : synthDuration;
+
     const sampleRate = 44100;
     const offlineCtx = new OfflineAudioContext(2, Math.ceil(sampleRate * duration), sampleRate);
 
@@ -331,6 +349,16 @@ export class NotePlayer {
       osc.connect(gain);
       osc2.connect(gain);
       gain.connect(compressor);
+    }
+
+    if (originalAudioBuffer) {
+      const source = offlineCtx.createBufferSource();
+      source.buffer = originalAudioBuffer;
+      const audioGain = offlineCtx.createGain();
+      audioGain.gain.value = audioVolume;
+      source.connect(audioGain);
+      audioGain.connect(offlineCtx.destination);
+      source.start(0);
     }
 
     const audioBuffer = await offlineCtx.startRendering();
