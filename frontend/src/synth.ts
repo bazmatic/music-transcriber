@@ -57,11 +57,18 @@ function mergeAdjacentNotes(events: NoteEvent[], maxGap = 0.05): NoteEvent[] {
 export class NotePlayer {
   private ctx: AudioContext | null = null;
   private scheduledNodes: AudioScheduledSourceNode[] = [];
+  private masterGain: GainNode | null = null;
   private startTime = 0;
   private _duration = 0;
   private animationFrame = 0;
   private onProgress: ((time: number) => void) | null = null;
   private onEnd: (() => void) | null = null;
+
+  setVolume(volume: number) {
+    if (this.masterGain) {
+      this.masterGain.gain.value = volume;
+    }
+  }
 
   async play(
     events: NoteEvent[],
@@ -69,6 +76,7 @@ export class NotePlayer {
     onEnd?: () => void,
     audioFile?: File,
     instrument?: InstrumentConfig,
+    volume = 0.8,
   ) {
     const inst = instrument ?? INSTRUMENTS.piano;
     this.stop();
@@ -90,7 +98,8 @@ export class NotePlayer {
 
     // Master volume
     const master = ctx.createGain();
-    master.gain.value = 0.5;
+    master.gain.value = volume;
+    this.masterGain = master;
     master.connect(ctx.destination);
 
     // Compressor to prevent clipping when many notes play at once
@@ -190,6 +199,7 @@ export class NotePlayer {
       }
     }
     this.scheduledNodes = [];
+    this.masterGain = null;
     if (this.ctx) {
       this.ctx.close();
       this.ctx = null;

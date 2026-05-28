@@ -13,6 +13,7 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
   const [currentTime, setCurrentTime] = useState(0);
   const [withOriginalAudio, setWithOriginalAudio] = useState(false);
   const [instrumentKey, setInstrumentKey] = useState("piano");
+  const [volume, setVolume] = useState(0.8);
   const playerRef = useRef<NotePlayer | null>(null);
 
   useEffect(() => {
@@ -44,8 +45,9 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
       },
       withOriginalAudio ? audioFile : undefined,
       INSTRUMENTS[instrumentKey],
+      volume,
     );
-  }, [playing, noteEvents, withOriginalAudio, audioFile, instrumentKey]);
+  }, [playing, noteEvents, withOriginalAudio, audioFile, instrumentKey, volume]);
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -78,6 +80,23 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
           <option key={key} value={key}>{inst.label}</option>
         ))}
       </select>
+
+      <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "13px" }}>
+        Vol
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={volume}
+          onChange={(e) => {
+            const v = parseFloat(e.target.value);
+            setVolume(v);
+            playerRef.current?.setVolume(v);
+          }}
+          style={{ width: "70px" }}
+        />
+      </label>
 
       {audioFile && (
         <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "13px", cursor: "pointer" }}>
