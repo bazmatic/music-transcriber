@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Annotated
@@ -22,6 +23,10 @@ UPLOAD_DIR = Path(__file__).parent / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 ALLOWED_EXTENSIONS = {".mp3", ".ogg", ".wav", ".flac", ".m4a"}
+
+UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+)
 MAX_FILE_SIZE = 50 * 1024 * 1024  # 50MB
 
 
@@ -71,7 +76,14 @@ async def transcribe(
 
 @app.get("/api/download/{job_id}/{format}")
 async def download(job_id: str, format: str):
+    if not UUID_RE.match(job_id):
+        raise HTTPException(status_code=400, detail="Invalid job ID")
     job_dir = UPLOAD_DIR / job_id
+    resolved = job_dir.resolve()
+    try:
+        resolved.relative_to(UPLOAD_DIR.resolve())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid job ID")
     if not job_dir.exists():
         raise HTTPException(status_code=404, detail="Job not found")
 

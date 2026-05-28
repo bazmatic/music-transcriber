@@ -76,8 +76,13 @@ def test_download_csv(client, sine_wav_bytes):
     assert "text/csv" in response.headers["content-type"]
 
 
-def test_download_nonexistent_job(client):
+def test_download_invalid_job_id(client):
     response = client.get("/api/download/nonexistent/midi")
+    assert response.status_code == 400
+
+
+def test_download_nonexistent_job(client):
+    response = client.get("/api/download/00000000-0000-4000-8000-000000000000/midi")
     assert response.status_code == 404
 
 
@@ -131,3 +136,43 @@ def test_transcribe_endpoint_uses_defaults_when_params_omitted(client, sine_wav_
         files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
     )
     assert response.status_code == 200
+
+
+def test_transcribe_endpoint_accepts_boundary_onset_threshold_min(client, sine_wav_bytes):
+    """onset_threshold=0.05 (minimum) should be accepted."""
+    response = client.post(
+        "/api/transcribe",
+        data={"onset_threshold": "0.05"},
+        files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
+    )
+    assert response.status_code == 200
+
+
+def test_transcribe_endpoint_rejects_onset_threshold_just_below_min(client, sine_wav_bytes):
+    """onset_threshold=0.04 (just below minimum) should be rejected."""
+    response = client.post(
+        "/api/transcribe",
+        data={"onset_threshold": "0.04"},
+        files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
+    )
+    assert response.status_code == 422
+
+
+def test_transcribe_endpoint_accepts_boundary_minimum_note_length_min(client, sine_wav_bytes):
+    """minimum_note_length=10 (minimum) should be accepted."""
+    response = client.post(
+        "/api/transcribe",
+        data={"minimum_note_length": "10"},
+        files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
+    )
+    assert response.status_code == 200
+
+
+def test_transcribe_endpoint_rejects_minimum_note_length_just_below_min(client, sine_wav_bytes):
+    """minimum_note_length=9 (just below minimum) should be rejected."""
+    response = client.post(
+        "/api/transcribe",
+        data={"minimum_note_length": "9"},
+        files={"file": ("test.wav", sine_wav_bytes, "audio/wav")},
+    )
+    assert response.status_code == 422
