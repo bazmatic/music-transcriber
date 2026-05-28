@@ -14,6 +14,7 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
   const [withOriginalAudio, setWithOriginalAudio] = useState(false);
   const [instrumentKey, setInstrumentKey] = useState("piano");
   const [volume, setVolume] = useState(0.8);
+  const [audioVolume, setAudioVolume] = useState(0.3);
   const [withSlide, setWithSlide] = useState(false);
   const playerRef = useRef<NotePlayer | null>(null);
 
@@ -48,8 +49,9 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
       INSTRUMENTS[instrumentKey],
       volume,
       withSlide,
+      audioVolume,
     );
-  }, [playing, noteEvents, withOriginalAudio, audioFile, instrumentKey, volume, withSlide]);
+  }, [playing, noteEvents, withOriginalAudio, audioFile, instrumentKey, volume, withSlide, audioVolume]);
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -88,7 +90,7 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
         <input
           type="range"
           min={0}
-          max={2}
+          max={4}
           step={0.05}
           value={volume}
           onChange={(e) => {
@@ -111,15 +113,32 @@ export function PlaybackControls({ noteEvents, duration, audioFile }: PlaybackCo
       </label>
 
       {audioFile && (
-        <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "13px", cursor: "pointer" }}>
-          <input
-            type="checkbox"
-            checked={withOriginalAudio}
-            onChange={(e) => setWithOriginalAudio(e.target.checked)}
-            disabled={playing}
-          />
-          Play original audio
-        </label>
+        <>
+          <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "13px", cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={withOriginalAudio}
+              onChange={(e) => setWithOriginalAudio(e.target.checked)}
+              disabled={playing}
+            />
+            Play original audio
+          </label>
+          {withOriginalAudio && (
+            <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "13px" }}>
+              Audio vol
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={audioVolume}
+                onChange={(e) => setAudioVolume(parseFloat(e.target.value))}
+                disabled={playing}
+                style={{ width: "70px" }}
+              />
+            </label>
+          )}
+        </>
       )}
 
       <div

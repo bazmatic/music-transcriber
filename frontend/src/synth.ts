@@ -78,6 +78,7 @@ export class NotePlayer {
     instrument?: InstrumentConfig,
     volume = 0.8,
     slide = false,
+    audioVolume = 0.3,
   ) {
     const inst = instrument ?? INSTRUMENTS.piano;
     this.stop();
@@ -209,7 +210,10 @@ export class NotePlayer {
     if (originalAudioBuffer) {
       const source = ctx.createBufferSource();
       source.buffer = originalAudioBuffer;
-      source.connect(ctx.destination);
+      const audioGain = ctx.createGain();
+      audioGain.gain.value = audioVolume;
+      source.connect(audioGain);
+      audioGain.connect(ctx.destination);
       source.start(this.startTime);
       this.scheduledNodes.push(source);
     }
